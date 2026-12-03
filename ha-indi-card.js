@@ -652,8 +652,8 @@ class HaIndiCard extends HTMLElement {
     const compute = (hass) => {
       const stateObj = entityId && hass ? hass.states[entityId] : undefined;
       const domain = entityId ? domainOf(entityId) : undefined;
-      const unavailable = !stateObj;
-      const name = tileConfig.name || shortEntityName(hass, entityId, stateObj) || "Toggle";
+            const unavailable =
+        !stateObj || stateObj.state === "unavailable" || stateObj.state === "unknown"; const name = tileConfig.name || shortEntityName(hass, entityId, stateObj) || "Toggle";
       const icon =
         tileConfig.icon ||
         (stateObj && stateObj.attributes.icon) ||
