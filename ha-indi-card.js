@@ -383,11 +383,31 @@ class HaIndiCard extends HTMLElement {
       this._pressTimers.forEach((timer) => clearTimeout(timer));
       this._pressTimers.clear();
     }
-    if (this._hass) {
-      const pending = new Set([...(this._activePresses || []), ...(this._stuckReleases || [])]);
-      pending.forEach((entityId) => this._releasePress(entityId));
-    }
+    const pending = new Set([...(this._activePresses || []), ...(this._stuckReleases || [])]);
     this._activePresses = new Set();
+    this._removePressSafetyListeners();
+    if (this._hass) pending.forEach((entityId) => this._releasePress(entityId));
+  }
+
+  _addPressSafetyListeners() {
+    if (this._pressSafetyHandlers) return;
+    const release = () => this._releaseActivePress();
+    const onVisibilityChange = () => {
+      if (document.hidden) release();
+    };
+    this._pressSafetyHandlers = { release, onVisibilityChange };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("blur", release);
+    window.addEventListener("pagehide", release);
+  }
+
+  _removePressSafetyListeners() {
+    const handlers = this._pressSafetyHandlers;
+    if (!handlers) return;
+    document.removeEventListener("visibilitychange", handlers.onVisibilityChange);
+    window.removeEventListener("blur", handlers.release);
+    window.removeEventListener("pagehide", handlers.release);
+    this._pressSafetyHandlers = null;
   }
 
   // Route every service action through one error path so failed controls are visible.
@@ -426,6 +446,9 @@ class HaIndiCard extends HTMLElement {
         this._stuckReleases.add(entityId);
       },
     });
+    if (!this._activePresses || this._activePresses.size === 0) {
+      this._removePressSafetyListeners();
+    }
   }
 
   _stopAllMotion(tileConfig) {
@@ -987,6 +1010,7 @@ class HaIndiCard extends HTMLElement {
           if (!this._activePresses) this._activePresses = new Set();
           if (this._activePresses.has(entityId)) return;
           this._activePresses.add(entityId);
+          this._addPressSafetyListeners();
           if (this._stuckReleases) this._stuckReleases.delete(entityId);
           this._call(domainOf(entityId), "turn_on", { entity_id: entityId }, {
             message: `Hand control: couldn't start ${entityId}`,
