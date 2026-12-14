@@ -713,6 +713,7 @@ class HaIndiCard extends HTMLElement {
     }
 
     let currentValue = initial.stateObj.state;
+    const optionsSignature = JSON.stringify(initial.stateObj.attributes.options || []);
     const selectEl = this._buildSelectEl(entityId, initial.stateObj, () => currentValue);
 
     const footer = document.createElement("div");
@@ -730,6 +731,8 @@ class HaIndiCard extends HTMLElement {
     const update = (hass) => {
       const meta = computeMeta(hass);
       if (!meta.stateObj) return false;
+      const liveOptions = JSON.stringify(meta.stateObj.attributes.options || []);
+      if (liveOptions !== optionsSignature) return false;
       iconEl.icon = meta.icon;
       nameEl.textContent = meta.name;
       if (valueEl) valueEl.textContent = meta.stateObj.state;
@@ -1183,12 +1186,9 @@ class HaIndiCard extends HTMLElement {
 
   _buildStepperEl(entityId, stateObj) {
     const domain = domainOf(entityId);
-    const min = Number(stateObj.attributes.min);
-    const max = Number(stateObj.attributes.max);
-    const step = Number(stateObj.attributes.step) || 1;
 
-    const clamp = (v) => {
-      let out = v;
+    const clamp = (value, min, max) => {
+      let out = value;
       if (!Number.isNaN(min)) out = Math.max(min, out);
       if (!Number.isNaN(max)) out = Math.min(max, out);
       return out;
@@ -1200,20 +1200,22 @@ class HaIndiCard extends HTMLElement {
     let pending = null;
     let pendingLastUpdated = null;
 
-    const setValue = (delta) => {
-      // The element persists across hass updates now (see _render), so read
-      // the live state here rather than closing over the stateObj this was
-      // built with - that reference would otherwise go stale immediately.
+    const setValue = (direction) => {
+      // Read the current value and limits because drivers may update them
+      // after a property is redefined (for example after homing a focuser).
       const current = (this._hass && this._hass.states[entityId]) || stateObj;
+      const min = Number(current.attributes?.min);
+      const max = Number(current.attributes?.max);
+      const step = Number(current.attributes?.step) || 1;
       const liveNum = Number(current.state);
       const currentNum = pending !== null ? pending : liveNum;
       // current.state is "unavailable"/"unknown" (or otherwise non-numeric)
       // when the entity has no usable value - bail out rather than sending
       // set_value with NaN, which serializes to null over the websocket.
       if (Number.isNaN(currentNum)) return;
-      // Fractional steps (0.1, 0.5) accumulate binary float error
-      // (0.1+0.2 = 0.30000000000000004) that number entities may reject.
-      const next = clamp(roundToStep(currentNum + delta, step));
+      // Fractional steps accumulate binary floating point error, so round to
+      // the current step before applying the live range.
+      const next = clamp(roundToStep(currentNum + direction * step, step), min, max);
       pending = next;
       pendingLastUpdated = current.last_updated;
       const unit = current.attributes && current.attributes.unit_of_measurement;
@@ -1247,7 +1249,7 @@ class HaIndiCard extends HTMLElement {
     minusBtn.appendChild(minusIcon);
     minusBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      setValue(-step);
+      setValue(-1);
     });
     wrap.appendChild(minusBtn);
 
@@ -1264,7 +1266,7 @@ class HaIndiCard extends HTMLElement {
     plusBtn.appendChild(plusIcon);
     plusBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      setValue(step);
+      setValue(1);
     });
     wrap.appendChild(plusBtn);
 
@@ -1276,8 +1278,9 @@ class HaIndiCard extends HTMLElement {
 
     const applyLiveState = (liveStateObj) => {
       const liveNum = Number(liveStateObj.state);
+      const liveStep = Number(liveStateObj.attributes?.step) || 1;
       if (pending !== null && (
-        (!Number.isNaN(liveNum) && roundToStep(liveNum, step) === pending) ||
+        (!Number.isNaN(liveNum) && roundToStep(liveNum, liveStep) === pending) ||
         (pendingLastUpdated && liveStateObj.last_updated !== pendingLastUpdated)
       )) {
         pending = null;
