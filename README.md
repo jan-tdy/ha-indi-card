@@ -106,7 +106,7 @@ Each entry in `tiles` has a `type` plus fields specific to it, and an optional `
 | `gauge`       | `entity`, optional `min`/`max`             | Numeric; falls back to the entity's own `min`/`max`. |
 | `coordinate`  | `entities` (list of 2+)                    | Shown stacked in one tile.                         |
 | `image`       | `entity`, optional `refresh_seconds`             | Any `camera.*` entity; refreshes on entity updates and at the optional interval (1-86400 seconds). |
-| `handcontrol` | `north`, `south`, `east`, `west`; optional `northeast`, `northwest`, `southeast`, `southwest`, `slew_rate`, `max_hold_seconds` | Each direction is a `switch`; a diagonal button appears only when its entity is set. `slew_rate` is a `select` shown as a dropdown under the pad. Includes a stop-all button. The optional 1-3600 second hold limit releases a direction while the card remains connected. |
+| `handcontrol` | `north`, `south`, `east`, `west`; optional `northeast`, `northwest`, `southeast`, `southwest`, `slew_rate`, `max_hold_seconds` | Each direction is a `switch`; a diagonal button appears only when its entity is set. `slew_rate` is a `select` shown as a dropdown under the pad. Includes a stop-all button. Held directions are released if the page is hidden, the window loses focus, or the page is closed. The optional 1-3600 second hold limit also releases a direction while the card remains connected. |
 | `button`      | `entity`, optional `label`                 | A `script`/`button`/`scene` entity; runs on tap.   |
 
 A hand-control hold limit is enforced by the browser and sends a Home Assistant stop service call. It cannot guarantee a stop if the browser or Home Assistant connection fails; keep mount-side slew limits and emergency stops enabled.
