@@ -840,8 +840,11 @@ class HaIndiCard extends HTMLElement {
 
     const circumference = 2 * Math.PI * 15.9;
     const computeDasharray = (stateObj) => {
-      const min = tileConfig.min != null ? Number(tileConfig.min) : Number(stateObj.attributes.min) || 0;
-      const max = tileConfig.max != null ? Number(tileConfig.max) : Number(stateObj.attributes.max) || 100;
+      const attrNum = (v) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+      const attrMin = attrNum(stateObj.attributes.min);
+      const attrMax = attrNum(stateObj.attributes.max);
+      const min = tileConfig.min != null ? Number(tileConfig.min) : attrMin != null ? attrMin : 0;
+      const max = tileConfig.max != null ? Number(tileConfig.max) : attrMax != null ? attrMax : 100;
       const raw = Number(stateObj.state);
       const pct = Number.isFinite(raw) ? Math.max(0, Math.min(1, (raw - min) / (max - min || 1))) : 0;
       return `${circumference * pct} ${circumference}`;
