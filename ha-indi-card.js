@@ -323,17 +323,15 @@ class HaIndiCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    // hass updates arrive on every state change system-wide. _render() below
-    // refreshes existing tiles in place rather than rebuilding them, but a
-    // hand-control button mid-press must still never be cut short by an
-    // unrelated update elsewhere, so skip entirely while a direction is
-    // held; the skipped update is picked up as soon as the button is
-    // released and _render() runs again. Entities whose release failed and
-    // are only awaiting a retry (_stuckReleases, see _releasePress) don't
-    // count as "held" here - otherwise a single failed turn_off would
-    // freeze the whole card until the same button happened to be pressed
-    // again, rather than just that direction staying tracked for retry.
-    if (this._activePresses && this._activePresses.size) return;
+    // hass updates arrive on every state change system-wide. While a
+    // hand-control direction is held, tiles are still refreshed in place
+    // (coordinates, values, gauges, images keep moving during a slew), but a
+    // full rebuild is deferred: it would tear down the held button and lose
+    // its pointerup, leaving the mount slewing. _afterPressEnd() renders once
+    // the last press is released. Entities whose release failed and are only
+    // awaiting a retry (_stuckReleases, see _releasePress) don't count as
+    // "held" - otherwise a single failed turn_off would defer rebuilds
+    // indefinitely.
     this._render();
   }
 
@@ -462,6 +460,7 @@ class HaIndiCard extends HTMLElement {
       }
       this._releasePress(entityId);
     });
+    this._afterPressEnd();
   }
 
   _clearTileIntervals() {
@@ -481,6 +480,13 @@ class HaIndiCard extends HTMLElement {
     if (row) {
       fireEvent(this, "hass-more-info", { entityId: row.dataset.moreInfo });
     }
+  }
+
+  // Called after a press ends (pointerup, max-hold timeout, STOP): picks up
+  // any rebuild that was deferred while a button was held.
+  _afterPressEnd() {
+    if (this._activePresses && this._activePresses.size) return;
+    this._render();
   }
 
   _render() {
@@ -525,8 +531,11 @@ class HaIndiCard extends HTMLElement {
     // unavailable at build time has since appeared, or vice versa), which
     // falls back to a full rebuild just like a changed tile list does.
     if (this._tilesSource === tiles) {
-      const stale = this._tiles.some((t) => t.update(hass) === false);
+      const stale = this._tiles.map((t) => t.update(hass)).some((r) => r === false);
       if (!stale) return;
+      // A rebuild would destroy the held button element; defer it until the
+      // press ends (see _afterPressEnd).
+      if (this._activePresses && this._activePresses.size) return;
     }
 
     // A full rebuild tears down and rebuilds every tile, including controls
@@ -1027,6 +1036,7 @@ class HaIndiCard extends HTMLElement {
               if (!this._activePresses || !this._activePresses.has(entityId)) return;
               this._activePresses.delete(entityId);
               this._releasePress(entityId);
+              this._afterPressEnd();
             }, tileConfig.max_hold_seconds * 1000);
             this._pressTimers.set(entityId, timer);
           }
@@ -1039,6 +1049,7 @@ class HaIndiCard extends HTMLElement {
           if (!this._activePresses || !this._activePresses.has(entityId)) return;
           this._activePresses.delete(entityId);
           this._releasePress(entityId);
+          this._afterPressEnd();
         };
         btn.addEventListener("pointerdown", press);
         btn.addEventListener("pointerup", release);
